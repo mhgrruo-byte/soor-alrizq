@@ -2421,9 +2421,16 @@ function render(i){const s=D[i];cur=i;at=-1;segs=[];words=[];ay=[];box.style.opa
   if(a.n){const n=document.createElement('span');n.className='n';n.textContent='\u06DD'+ar(a.n);const last=words[words.length-1];const wrap=document.createElement('span');wrap.style.whiteSpace='nowrap';last.replaceWith(wrap);wrap.append(last,'\u00a0',n)}
   ay.push({n:a.n,t:a.s[0][1],w0:base});a.s.forEach(q=>segs.push([base+q[0],q[1],ay.length-1]))}
  $('sk').max=s.d;$('sk').value=0;$('tm').textContent=mmss(0)+' / '+mmss(s.d/1000)}
-async function grab(s,prog){const[pk,from,len]=POS[s.s],key='surah-'+s.s+'-'+len;let blob=null;
+// Saving a sound file can put an ID3 tag in front of it: measure the tag so that every surah starts at its true place
+const leads={};
+async function lead(pk){if(pk in leads)return leads[pk];const r=await fetch('tilawa-'+pk+'.mp3',{headers:{Range:'bytes=0-9'}});if(!r.ok||!r.body)throw 0;
+ const rd=r.body.getReader();let h=[];while(h.length<10){const{done,value}=await rd.read();if(done)break;h=h.concat([...value.subarray(0,10)])}rd.cancel().catch(()=>{});
+ return leads[pk]=h[0]===73&&h[1]===68&&h[2]===51?10+(h[6]<<21|h[7]<<14|h[8]<<7|h[9])+(h[5]&16?10:0):0}
+// Copies kept by the earlier version may start in the wrong place
+self.caches?.open('rizq-audio').then(async c=>{for(const k of await c.keys())if(/surah-/.test(k.url))c.delete(k)}).catch(()=>{});
+async function grab(s,prog){const[pk,at0,len]=POS[s.s],key='surah2-'+s.s+'-'+len;let blob=null;
   try{const m=await(await caches.open('rizq-audio')).match(key);if(m)blob=await m.blob()}catch{}
-  if(!blob){const r=await fetch('tilawa-'+pk+'.mp3',{headers:{Range:`bytes=${from}-${from+len-1}`}});if(!r.ok||!r.body)throw 0;
+  if(!blob){const from=at0+await lead(pk);const r=await fetch('tilawa-'+pk+'.mp3',{headers:{Range:`bytes=${from}-${from+len-1}`}});if(!r.ok||!r.body)throw 0;
    const part=r.status===206,all=part?len:from+len,rd=r.body.getReader(),parts=[];let n=0;
    for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;prog(n/all);if(!part&&n>=all){rd.cancel();break}}
    blob=new Blob(parts);if(!part)blob=blob.slice(from,from+len);if(blob.size!==len)throw 0;blob=new Blob([blob],{type:'audio/mpeg'});
